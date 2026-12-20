@@ -7,7 +7,7 @@ Sie beruht auf zwei Arbeitsbüchern: *Selbstkompass* und *Scham- und Selbstwertt
 
 ## Grundsätze
 
-- **Privat:** Alle Einträge bleiben im Browser des Geräts (IndexedDB). Es gibt keinen Server und kein Tracking. Zur Sicherung gibt es Export und Import als JSON-Datei.
+- **Privat:** Alle Einträge bleiben im Browser des Geräts (localStorage). Es gibt keinen Server und kein Tracking. Zur Sicherung gibt es Export und Import als JSON-Datei.
 - **Ruhig:** Keine Streaks, Punkte oder roten Badges und kein Nachholzwang. Jeder Schritt lässt sich überspringen, und „weiß ich nicht“ ist immer eine gültige Antwort.
 - **Für das Handy gebaut:** Die App ist eine PWA, lässt sich auf dem Startbildschirm installieren und funktioniert offline.
 - **Keine persönlichen Daten im Code:** Startwerte, typische Gedanken und Ziele gibst du beim ersten Start in der App ein.
@@ -61,10 +61,10 @@ Eine persönliche Seite mit Bedürfnissen, Grenzen, Werten, flexiblen Regeln, hi
 - **Lernen:** Was du korrigierst, merkt sich die App lokal und schlägt es beim nächsten Mal vor.
 
 ## Technik
-- Vite + Preact + TypeScript, als PWA mit Service Worker
-- IndexedDB über `idb` als Datenspeicher
+- Statisches HTML, CSS und JavaScript mit ES-Modulen, ohne Build-Schritt; als PWA mit Service Worker
+- localStorage als Datenspeicher, Export und Import als JSON
 - Gehostet auf GitHub Pages: `https://pomsterxy.github.io/I-m-growing-/`
-- Die Übungstexte liegen als JSON in `src/content/`. Persönliche Daten gehören nicht ins Repo.
+- Die Übungstexte liegen in `js/programs.js`. Persönliche Daten gehören nicht ins Repo.
 
 ## Hinweis
 Die App ist ein Angebot zur Selbstreflexion. Sie ist keine Diagnose und keine Therapie und ersetzt keine fachliche Begleitung.
