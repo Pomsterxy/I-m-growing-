@@ -12,6 +12,7 @@ Sie beruht auf den Arbeitsbüchern *Selbstkompass* und *Scham- und Selbstwerttra
 - **STOPP:** eine geführte Akutstrategie mit Atemhilfe und der Option „später reflektieren“.
 - **8-Wochen-Programm:** Selbstkompass und Schamtraining, jeweils eine Übung pro Tag, mit Ruhetag, Wochenreflexion und ohne Nachholzwang.
 - **Muster & Auslöser:** häufige Gefühle, Auslöser × Gefühl, Umstände, Tageszeit, Denkmuster, Muss-Sätze und Handlungsketten.
+- **Wochenrückblick:** Gefühle, Auslöser, Übungen und Erkenntnisse der Woche, eine Wochennotiz und optional Teilen oder Drucken, z. B. für eine Sprechstunde.
 - **Mein Selbstkompass:** Werte, Bedürfnisse, Plan für schwierige Tage, Belastungswerte und Bestandsaufnahme.
 - **Offline-Assistent:** sortiert Freitext nach Auslöser, Gefühl und Bedürfnis, erkennt Denkmuster, schlägt alternative Deutungen und flexible Regeln vor und lernt aus Korrekturen. Alles läuft auf dem Gerät.
 

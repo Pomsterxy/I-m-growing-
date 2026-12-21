@@ -8,6 +8,7 @@ const EMPTY = () => ({
   profile: { name: '', goals: ['', '', ''], stressStart: {}, selfCheck: {} },
   entries: [],
   stressChecks: [], // { date, values: {area: 0-10} }
+  reviews: {}, // Wochennotizen: { 'YYYY-MM-DD' (Montag): { gelernt, angenehm, mitnehmen, offen } }
   program: {
     active: null,
     selbstkompass: { pos: { w: 1, d: 1 }, log: {}, paused: false, finished: false },

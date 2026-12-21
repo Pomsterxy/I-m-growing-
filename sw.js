@@ -1,5 +1,5 @@
 // Service Worker: macht die App offline nutzbar. Es werden keine Nutzerdaten übertragen.
-const CACHE = 'imgrowing-v1';
+const CACHE = 'imgrowing-v2';
 const FILES = [
   './',
   './index.html',

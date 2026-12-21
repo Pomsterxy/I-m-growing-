@@ -15,7 +15,7 @@ const S = () => store.get();
 // Routing
 // ---------------------------------------------------------------------------
 const routes = {
-  '': home, heute: home, checkin, reflexion, stopp, programm, muster, kompass, tagebuch, eintrag, einstellungen, willkommen, hilfe,
+  '': home, heute: home, rueckblick, checkin, reflexion, stopp, programm, muster, kompass, tagebuch, eintrag, einstellungen, willkommen, hilfe,
 };
 
 function parseHash() {
@@ -32,6 +32,7 @@ let currentView = null;
 function render() {
   const { path, args } = parseHash();
   if (!S().onboarded && path !== 'willkommen' && path !== 'hilfe' && path !== 'stopp') return go('willkommen');
+  if (S().onboarded && path === 'willkommen') return go('heute');
   const view = routes[path] || home;
   currentView = view;
   document.body.dataset.view = path || 'heute';
@@ -102,6 +103,12 @@ document.addEventListener('input', (ev) => {
     const log = S().program[pid].log;
     log[key] = log[key] || {};
     log[key][el.dataset.key || 'note'] = el.value;
+    debouncedSave();
+  }
+  if (el.dataset.review) {
+    const [key, f] = el.dataset.review.split('|');
+    const r = (S().reviews[key] = S().reviews[key] || {});
+    r[f] = el.value;
     debouncedSave();
   }
   if (el.dataset.profile) {
@@ -268,6 +275,7 @@ function home() {
     ${open.length ? `<div class="card soft"><h2>Später reflektieren</h2>${open.map((e) => `
       <div class="row between"><span>${fmtDate(e.created)}${e.note ? ' · ' + esc(e.note).slice(0, 60) : ''}</span>
       <span class="row gap"><a class="btn small" href="#/reflexion/${e.id}">Jetzt</a><button class="btn small ghost" data-action="dropDraft" data-id="${e.id}">Verwerfen</button></span></div>`).join('')}</div>` : ''}
+    ${reviewCard()}
     ${todayCard()}
     ${obs.length ? `<div class="card"><h2>Eine Beobachtung</h2><p>${esc(obs[Math.floor(Date.now() / 864e5) % obs.length])}</p><a class="link" href="#/muster">Zu Muster & Auslösern →</a></div>` : ''}
     <div class="section-head"><h2>Zuletzt</h2>${s.entries.length ? '<a class="link" href="#/tagebuch">Alle Einträge →</a>' : ''}</div>
@@ -827,7 +835,7 @@ function muster() {
     .map(([d, l]) => `<button role="tab" class="${musterDays === d ? 'on' : ''}" aria-selected="${musterDays === d}" data-action="musterDays" data-days="${d}">${l}</button>`).join('')}</div>`;
   if (st.withEmo < 3) {
     return `${header('Muster & Auslöser', 'Was sich in Deinen Einträgen zeigt.')}${filter}
-      <section><p class="empty">Ab etwa drei Einträgen mit Gefühlen zeigen sich hier erste Muster. Bisher: ${st.withEmo} im gewählten Zeitraum.</p>
+      <section><a class="link" href="#/rueckblick">Zum Wochenrückblick →</a><p class="empty">Ab etwa drei Einträgen mit Gefühlen zeigen sich hier erste Muster. Bisher: ${st.withEmo} im gewählten Zeitraum.</p>
       <p class="hint">Alle Auswertungen sind Beobachtungen und mögliche Zusammenhänge – keine Ursachen und keine Diagnose.</p></section>`;
   }
   const obs = observations(st);
@@ -838,6 +846,7 @@ function muster() {
 
   return `${header('Muster & Auslöser', `${st.total} Einträge · mögliche Zusammenhänge, keine Ursachen`)}${filter}
   <section>
+    <a class="card soft row between review-link" href="#/rueckblick"><span><strong>Wochenrückblick</strong><br><span class="small">Deine Woche auf einen Blick</span></span><span aria-hidden="true">→</span></a>
     ${obs.length ? `<div class="card"><h2>Beobachtungen</h2><ul class="calm-list">${obs.map((o) => `<li>${esc(o)}</li>`).join('')}</ul></div>` : ''}
 
     <div class="card"><h2>Häufige Gefühle</h2>
@@ -1142,6 +1151,206 @@ function hilfe() {
     <p class="hint">Eine psychotherapeutische Sprechstunde kann ohne Überweisung vereinbart werden. Du kannst Deine Notizen dort als freiwillige Gesprächsgrundlage nutzen.</p>
   </section>`;
 }
+
+// ---------------------------------------------------------------------------
+// Wochenrückblick
+// ---------------------------------------------------------------------------
+function weekStart(offset = 0, from = new Date()) {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - offset * 7);
+  return d;
+}
+function weekData(offset) {
+  const start = weekStart(offset);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  const key = store.today(start);
+  const endKey = store.today(end);
+  const entries = S().entries.filter((e) => !e.draft && new Date(e.created) >= start && new Date(e.created) < end);
+  const exercises = [];
+  for (const pid of ['selbstkompass', 'scham']) {
+    for (const [k, log] of Object.entries(S().program[pid].log)) {
+      if (!log.status || !log.date || log.date < key || log.date >= endKey) continue;
+      const [w, d] = k.split('-').map(Number);
+      const day = PROGRAMS[pid].weeks[w - 1]?.days[d - 1];
+      if (day) exercises.push({ pid, w, d, title: day.title, ...log });
+    }
+  }
+  exercises.sort((a, b) => a.date.localeCompare(b.date));
+  const stress = S().stressChecks.filter((c) => new Date(c.date) >= start && new Date(c.date) < end);
+  return { start, end, key, entries, exercises, stress };
+}
+function weekRange(start) {
+  const last = new Date(start);
+  last.setDate(last.getDate() + 6);
+  const f = (d, o) => d.toLocaleDateString('de-DE', o);
+  return start.getMonth() === last.getMonth()
+    ? `${f(start, { day: 'numeric' })}.–${f(last, { day: 'numeric', month: 'long' })}`
+    : `${f(start, { day: 'numeric', month: 'short' })} – ${f(last, { day: 'numeric', month: 'short' })}`;
+}
+
+function reviewCard() {
+  const dow = new Date().getDay(); // 0 = Sonntag, 1 = Montag
+  if (dow !== 0 && dow !== 1) return '';
+  const offset = dow === 1 ? 1 : 0;
+  const wd = weekData(offset);
+  if (!wd.entries.length && !wd.exercises.length) return '';
+  const r = S().reviews[wd.key];
+  if (r && Object.values(r).some(Boolean)) return '';
+  return `<a class="card today" href="#/rueckblick/${offset}">
+    <p class="eyebrow">Wochenrückblick · ${weekRange(wd.start)}</p>
+    <h2>Deine Woche auf einen Blick</h2>
+    <p>${wd.entries.length} Einträge${wd.exercises.length ? ` und ${wd.exercises.length} Übungen` : ''}. Schau in Ruhe zurück – fünf Minuten genügen.</p>
+    <span class="link">Ansehen →</span>
+  </a>`;
+}
+
+const REVIEW_QUESTIONS = [
+  ['gelernt', 'Was habe ich diese Woche über mich gelernt?'],
+  ['angenehm', 'Was war angenehm oder hat mir gutgetan?'],
+  ['druck', 'Hat die Reflexion geholfen – oder eher Druck gemacht?'],
+  ['mitnehmen', 'Was nehme ich mit in die nächste Woche?'],
+  ['offen', 'Was darf offen bleiben?'],
+];
+const PLEASANT = ['freude', 'ruhe', 'neugier'];
+
+function rueckblick(offsetArg) {
+  const offset = Math.max(0, Number(offsetArg) || 0);
+  const wd = weekData(offset);
+  const st = compute(wd.entries);
+  const obs = observations(st);
+  const note = S().reviews[wd.key] || {};
+  const by = (t) => wd.entries.filter((e) => e.type === t).length;
+  const pleasant = wd.entries.filter((e) => (e.emotions || []).some((x) => PLEASANT.includes(emotionFamily(x))));
+  const insights = wd.entries.filter((e) => e.insight || e.open || e.known);
+  const exNotes = wd.exercises.filter((x) => x.note || x.insight || x.adjust);
+  const prev = compute(weekData(offset + 1).entries);
+  const empty = !wd.entries.length && !wd.exercises.length;
+  const title = offset === 0 ? 'Diese Woche' : offset === 1 ? 'Letzte Woche' : `Vor ${offset} Wochen`;
+
+  const nav = `<nav class="pager no-print">
+    <a href="#/rueckblick/${offset + 1}">← frühere Woche</a>
+    ${offset > 0 ? `<a href="#/rueckblick/${offset - 1}">${offset === 1 ? 'diese Woche' : 'spätere Woche'} →</a>` : '<span></span>'}
+  </nav>`;
+
+  if (empty) {
+    return `${header('Wochenrückblick', `${title} · ${weekRange(wd.start)}`, 'muster')}${nav}
+    <section><p class="empty">In dieser Woche gibt es keine Einträge. Auch das ist in Ordnung – Pausen gehören dazu.</p>${reviewNotes(wd.key, note)}</section>`;
+  }
+  const maxF = st.families.length ? st.families[0][1] : 1;
+  return `${header('Wochenrückblick', `${title} · ${weekRange(wd.start)}`, 'muster')}${nav}
+  <section class="review">
+    <div class="tiles">
+      ${[['Check-ins', by('checkin')], ['Reflexionen', by('reflexion')], ['STOPP', by('stopp')], ['Übungen', wd.exercises.length]]
+        .map(([l, n]) => `<div class="tile"><span class="pn">${n}</span><span class="pl">${l}</span></div>`).join('')}
+    </div>
+    <p class="hint">Keine Bilanz, keine Bewertung – nur ein Blick darauf, was da war.</p>
+
+    ${st.families.length ? `<div class="card"><h2>Gefühle der Woche</h2>
+      <div class="bars">${st.families.slice(0, 6).map(([f, n]) => {
+        const before = (prev.families.find(([pf]) => pf === f) || [, 0])[1];
+        return `<div class="bar-row" title="${familyLabel(f)}: ${n}× diese Woche, ${before}× in der Woche davor">
+          <span class="bar-label">${familyLabel(f)}</span>
+          <span class="bar-track"><span class="bar" style="width:${(n / maxF) * 100}%"></span></span>
+          <span class="bar-val">${n}<small> · Vorwoche ${before}</small></span></div>`;
+      }).join('')}</div>
+      ${st.avgIntensity != null ? `<p class="small">Durchschnittliche Stärke: ${st.avgIntensity.toFixed(1)}${prev.avgIntensity != null ? ` (Vorwoche ${prev.avgIntensity.toFixed(1)})` : ''}.</p>` : ''}
+    </div>` : ''}
+
+    ${pleasant.length ? `<div class="card soft"><h2>Angenehme Momente</h2>${pleasant.slice(0, 5).map((e) => `<p class="small">· ${esc(e.emotions.join(', '))}${entryTitle(e) !== e.emotions.join(', ') ? ' – ' + esc(entryTitle(e)).slice(0, 90) : ''}</p>`).join('')}</div>` : ''}
+
+    ${st.triggers.length || st.contexts.length ? `<div class="card"><h2>Auslöser & Umstände</h2>
+      ${st.triggers.length ? `<div class="tags">${st.triggers.slice(0, 6).map(([t, n]) => `<span class="tag">${triggerLabel(t)} · ${n}</span>`).join('')}</div>` : ''}
+      ${st.contexts.length ? `<div class="tags" style="margin-top:8px">${st.contexts.slice(0, 6).map(([c, n]) => `<span class="tag ghost">${esc(c)} · ${n}</span>`).join('')}</div>` : ''}
+    </div>` : ''}
+
+    ${obs.length ? `<div class="card"><h2>Beobachtungen</h2><ul class="calm-list">${obs.map((o) => `<li>${esc(o)}</li>`).join('')}</ul></div>` : ''}
+
+    ${st.rules.length ? `<div class="card"><h2>Muss-Sätze dieser Woche</h2>${st.rules.map((r) => `<div class="rule"><p>„${esc(r.text)}“</p><p class="small">✦ Flexibler: ${esc(A.flexRule(r.text))}</p></div>`).join('')}</div>` : ''}
+
+    ${wd.exercises.length ? `<div class="card"><h2>Übungen</h2>${wd.exercises.map((x) => `
+      <a class="chain-line" href="#/programm/${x.pid}/${x.w}/${x.d}"><span>${esc(x.title)}</span><small class="small">${esc(PROGRAMS[x.pid].name)} · W${x.w} · ${STATUS_LABEL[x.status] || ''}</small></a>`).join('')}
+      ${exNotes.map((x) => `<p class="small"><strong>${esc(x.title)}:</strong> ${esc([x.note, x.insight, x.adjust].filter(Boolean).join(' · '))}</p>`).join('')}
+    </div>` : ''}
+
+    ${insights.length ? `<div class="card"><h2>Erkenntnisse & offene Fragen</h2>${insights.map((e) => `
+      ${e.insight ? `<p class="small">· ${esc(e.insight)}</p>` : ''}
+      ${e.known ? `<p class="small">· Sicher: ${esc(e.known)}</p>` : ''}
+      ${e.open ? `<p class="small">· Offen: ${esc(e.open)}</p>` : ''}`).join('')}</div>` : ''}
+
+    ${wd.stress.length ? `<div class="card"><h2>Belastung</h2><p class="small">Deine Einschätzung vom ${new Date(wd.stress[wd.stress.length - 1].date).toLocaleDateString('de-DE')}: ${Object.entries(wd.stress[wd.stress.length - 1].values).map(([a, v]) => `${esc(a)} ${v}`).join(' · ')}</p></div>` : ''}
+
+    ${reviewNotes(wd.key, note)}
+
+    <div class="card no-print"><h2>Teilen oder mitnehmen</h2>
+      <p class="small">Zum Beispiel als Grundlage für ein Gespräch in einer Sprechstunde. Du entscheidest, was Du teilst.</p>
+      <label class="check"><input type="checkbox" id="shareSituations"> Situationen und Deutungen einbeziehen</label>
+      <label class="check"><input type="checkbox" id="shareNotes" checked> Meine Wochennotiz einbeziehen</label>
+      <div class="stack" style="margin-top:12px">
+        <button class="btn" data-action="shareReview" data-offset="${offset}">Als Text teilen oder kopieren</button>
+        <button class="btn ghost" data-action="printReview">Drucken / als PDF sichern</button>
+      </div>
+    </div>
+  </section>`;
+}
+
+function reviewNotes(key, note) {
+  return `<div class="card"><h2>Meine Wochennotiz <span class="opt">optional</span></h2>
+    <p class="small">Höchstens fünf bis zehn Minuten. Ein Stichwort pro Frage reicht – leere Felder sind in Ordnung.</p>
+    ${REVIEW_QUESTIONS.map(([f, q]) => `<label class="field"><span class="label">${q}</span><textarea data-review="${key}|${f}" rows="2">${esc(note[f] || '')}</textarea></label>`).join('')}
+  </div>`;
+}
+
+function reviewText(offset, withSituations, withNotes) {
+  const wd = weekData(offset);
+  const st = compute(wd.entries);
+  const note = S().reviews[wd.key] || {};
+  const L = [`Wochenrückblick ${weekRange(wd.start)} ${wd.start.getFullYear()}`, ''];
+  L.push(`Einträge: ${wd.entries.length} · Übungen: ${wd.exercises.length}`);
+  if (st.families.length) L.push('', 'Gefühle: ' + st.families.map(([f, n]) => `${familyLabel(f)} (${n}×)`).join(', '));
+  if (st.avgIntensity != null) L.push(`Durchschnittliche Stärke: ${st.avgIntensity.toFixed(1)}/10`);
+  if (st.triggers.length) L.push('Auslöser: ' + st.triggers.map(([t, n]) => `${triggerLabel(t)} (${n}×)`).join(', '));
+  if (st.contexts.length) L.push('Umstände: ' + st.contexts.map(([c, n]) => `${c} (${n}×)`).join(', '));
+  if (st.needs.length) L.push('Bedürfnisse: ' + st.needs.map(([c]) => c).join(', '));
+  if (st.actions.length) L.push('Reaktionen: ' + st.actions.map(([a, n]) => `${a} (${n}×)`).join(', '));
+  const obs = observations(st);
+  if (obs.length) L.push('', 'Beobachtungen:', ...obs.map((o) => '- ' + o));
+  if (st.rules.length) L.push('', 'Muss-Sätze:', ...st.rules.map((r) => `- „${r.text}“`));
+  if (wd.exercises.length) L.push('', 'Übungen:', ...wd.exercises.map((x) => `- ${x.title} (${PROGRAMS[x.pid].name}, Woche ${x.w}, ${STATUS_LABEL[x.status] || ''})`));
+  if (withSituations) {
+    const refl = wd.entries.filter((e) => e.situation || e.thought);
+    if (refl.length) {
+      L.push('', 'Situationen:');
+      for (const e of refl) {
+        L.push(`- ${fmtDate(e.created)}: ${e.situation || ''}`);
+        if (e.thought) L.push(`  Deutung: ${e.thought}`);
+        if (e.emotions?.length) L.push(`  Gefühl: ${e.emotions.join(', ')}${typeof e.intensity === 'number' ? ` (${e.intensity}/10)` : ''}`);
+        if (e.actions?.length) L.push(`  Reaktion: ${e.actions.join(', ')}`);
+      }
+    }
+  }
+  if (withNotes) {
+    const qs = REVIEW_QUESTIONS.filter(([f]) => note[f]);
+    if (qs.length) L.push('', 'Meine Wochennotiz:', ...qs.map(([f, q]) => `${q}\n  ${note[f]}`));
+  }
+  L.push('', 'Persönliche Selbstbeobachtung, keine Diagnose.');
+  return L.join('\n');
+}
+actions.shareReview = async (el) => {
+  const text = reviewText(Number(el.dataset.offset), document.getElementById('shareSituations').checked, document.getElementById('shareNotes').checked);
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Wochenrückblick', text });
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('In die Zwischenablage kopiert.');
+  } catch (e) {
+    prompt('Zum Kopieren:', text);
+  }
+};
+actions.printReview = () => window.print();
 
 // Notieren: Auswahl
 routes.notieren = () => `${header('Notieren', 'Was passt gerade?')}
